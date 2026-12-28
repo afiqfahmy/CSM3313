@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { supabase, supabaseConfigured } from '../lib/supabase'
+import { fetchLatest, thingspeakConfigured } from '../lib/thingspeak'
 
-const REFETCH_MS = 60 * 1000 // backup refresh in case a realtime event is missed
-const TICK_MS = 30 * 1000    // re-render so "X min ago" and status update with no new data
+const POLL_MS = 60 * 1000  // ThingSpeak has no realtime push, so check for new data every minute
+const TICK_MS = 30 * 1000  // re-render so "X min ago" and status update between polls
 
 export function useLatestReading() {
   const [reading, setReading] = useState(null)
@@ -10,56 +10,36 @@ export function useLatestReading() {
   const [error, setError] = useState(null)
   const [now, setNow] = useState(() => new Date())
 
-  const fetchLatest = useCallback(async () => {
-    if (!supabaseConfigured) {
-      setError('Supabase is not configured. Check VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY in .env.local.')
+  const load = useCallback(async () => {
+    if (!thingspeakConfigured) {
+      setError('ThingSpeak is not configured. Check VITE_THINGSPEAK_CHANNEL_ID and VITE_THINGSPEAK_READ_KEY in .env.local.')
       setLoading(false)
       return
     }
-    const { data, error: err } = await supabase
-      .from('readings')
-      .select('*')
-      .order('measured_at', { ascending: false })
-      .limit(1)
-    if (err) {
-      setError(err.message)
-    } else {
+    try {
+      setReading(await fetchLatest())
       setError(null)
-      setReading(data?.[0] ?? null)
+    } catch (e) {
+      setError(e.message ?? String(e))
+    } finally {
+      setLoading(false)
+      setNow(new Date())
     }
-    setLoading(false)
-    setNow(new Date())
   }, [])
 
   useEffect(() => {
-    fetchLatest()
-    if (!supabaseConfigured) return
-
-    const channel = supabase
-      .channel('readings-live')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'readings' }, (payload) => {
-        const row = payload.new
-        // Buffered readings can arrive out of order: only replace if newer.
-        setReading((prev) =>
-          !prev || new Date(row.measured_at) >= new Date(prev.measured_at) ? row : prev,
-        )
-        setNow(new Date())
-      })
-      .subscribe()
-
-    const refetch = setInterval(fetchLatest, REFETCH_MS)
+    load()
+    const poll = setInterval(load, POLL_MS)
     const tick = setInterval(() => setNow(new Date()), TICK_MS)
-
     return () => {
-      clearInterval(refetch)
+      clearInterval(poll)
       clearInterval(tick)
-      supabase.removeChannel(channel)
     }
-  }, [fetchLatest])
+  }, [load])
 
   const retry = () => {
     setLoading(true)
-    fetchLatest()
+    load()
   }
 
   return { reading, loading, error, now, retry }
