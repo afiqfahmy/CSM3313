@@ -5,14 +5,9 @@ import FreshnessBar from './components/FreshnessBar'
 import MetricCard from './components/MetricCard'
 import SkeletonCard from './components/SkeletonCard'
 import StationInfo from './components/StationInfo'
-import { ThermometerIcon, DropletIcon, GaugeIcon, WindIcon, AlertIcon } from './components/Icons'
-
-const METRICS = [
-  { key: 'temperature_c', label: 'Temperature', unit: '°C', decimals: 1, source: 'AHT30', icon: ThermometerIcon },
-  { key: 'humidity_pct', label: 'Humidity', unit: '%RH', decimals: 0, source: 'AHT30', icon: DropletIcon },
-  { key: 'pressure_hpa', label: 'Air Pressure', unit: 'hPa', decimals: 1, source: 'BMP280', icon: GaugeIcon },
-  { key: 'wind_speed_ms', label: 'Wind Speed', unit: 'm/s', decimals: 2, source: 'DIY Anemometer', icon: WindIcon },
-]
+import HistorySection from './components/HistorySection'
+import { AlertIcon } from './components/Icons'
+import { METRICS } from './lib/metrics'
 
 export default function App() {
   const { reading, loading, error, now, retry } = useLatestReading()
@@ -63,6 +58,7 @@ export default function App() {
         ) : (
           <>
             <FreshnessBar measuredAt={reading.measured_at} status={status} now={now} />
+            <h2 className="sr-only">Current readings</h2>
             <section aria-label="Current readings" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {METRICS.map((m) => (
                 <MetricCard
@@ -77,6 +73,7 @@ export default function App() {
               ))}
             </section>
             <StationInfo batteryV={reading.battery_v} rssi={reading.rssi} />
+            <HistorySection />
           </>
         )}
       </main>
